@@ -1,0 +1,11 @@
+#!/bin/sh
+# Extract only the pinned generator. Never change the user's active catalog.
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+assets=${ASSETS:-"$root/../hw-assets"}
+rev=af4c92be396f2ad5d3e03265d33b25b45883d571
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+git -C "$assets" archive --format=tar -o "$tmp/source.tar" "$rev" parts
+tar -xf "$tmp/source.tar" -C "$tmp"
+uv run --locked --project "$tmp/parts" hwparts "$@"

@@ -1,0 +1,48 @@
+#!/bin/sh
+# Assemble a consumer project, build hwc assets and run its physical verification.
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+usage() {
+    echo "Usage: ./lab build|serve|run arm|stewart|PROJECT_PATH [--port PORT]" >&2
+    exit 2
+}
+[ "$#" -ge 2 ] || usage
+action=$1
+choice=$2
+shift 2
+case "$choice" in
+    arm|stewart) project="$root/$choice" ;;
+    *) project=$choice ;;
+esac
+[ -d "$project" ] || { echo "Project not found: $project" >&2; exit 2; }
+project=$(CDPATH= cd -- "$project" && pwd)
+[ -f "$project/Makefile" ] || { echo "Project needs a Makefile with cad, model and verify targets: $project" >&2; exit 2; }
+case "$choice" in
+    arm) port=8765 ;;
+    stewart) port=18766 ;;
+    *) port=18767 ;;
+esac
+if [ "$#" -gt 0 ]; then
+    [ "$#" -eq 2 ] && [ "$1" = "--port" ] || usage
+    port=$2
+fi
+case "$port" in ''|*[!0-9]*) echo "Port must be a number: $port" >&2; exit 2 ;; esac
+[ "$port" -gt 0 ] && [ "$port" -le 65535 ] || { echo "Port must be in 1..65535" >&2; exit 2; }
+build() {
+    make -C "$project" ROOT="$root" cad model
+    uv run --project "$root" hwc build "$project"
+    uv run --project "$root" hwc check "$project"
+    make -C "$project" ROOT="$root" verify
+}
+serve() {
+    if [ ! -d "$root/node_modules/three" ]; then
+        npm ci --prefix "$root" --ignore-scripts
+    fi
+    exec uv run --project "$root" python "$root/pipeline/serve.py" "$project" --port "$port"
+}
+case "$action" in
+    build) [ "$#" -eq 0 ] || usage; build ;;
+    serve) serve ;;
+    run) build; serve ;;
+    *) usage ;;
+esac

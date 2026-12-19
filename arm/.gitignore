@@ -1,0 +1,8 @@
+__pycache__/
+node_modules/
+assets/
+meshes/
+vendor/
+assembly.step
+arm.xml
+outputs/

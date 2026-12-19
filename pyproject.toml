@@ -1,0 +1,8 @@
+[project]
+name = "cad-sim-validation"
+version = "0.1.0"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+  "mujoco==3.17.0",
+  "hwc @ git+https://github.com/max-physical-lab/hw-console@b17abffbc0307e488999a9beb6c70d963c003ed4",
+]

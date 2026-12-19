@@ -1,0 +1,4 @@
+title = "Stewart · 6 axes"
+view = [-54, 26, 560, [0, 0, 65]]
+panels = ["targets", "tracking", "now"]
+floor = "world/plane"

@@ -1,0 +1,4 @@
+title = "Two-link arm"
+view = [-64, 18, 1110, [0, 0, 265]]
+panels = ["targets", "tracking", "now"]
+floor = "world/floor"

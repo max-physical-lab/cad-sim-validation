@@ -1,0 +1,6 @@
+{
+ "schema":"hwc.config/1", "id":"validation_arm", "assets":"assets",
+ "scenes":{"default":"arm.xml"}, "base":{"kind":"fixed","body":"base"},
+ "joints":null, "rate":{"frame_hz":50,"ctrl_hz":100},
+ "actuators":{"kind":"mj_position"}, "modes":["hold"]
+}
