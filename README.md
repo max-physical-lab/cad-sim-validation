@@ -11,7 +11,7 @@ jobdesk submit --why "Closed loop preview" -- ./lab run stewart
 - [手臂](http://127.0.0.1:8765/control.html) 與 [六腿平台](http://127.0.0.1:18766/control.html) 各自共用一個物理世界。Components 可開關面板，標題可拖曳。Power 僅控制模擬致動器。
 - 只重建用 `./lab build arm`。已有產物只啟動用 `./lab serve stewart --port 18766`。停止時用 `jobdesk kill <本次任務編號>`。
 - 兩個案例已建好後，以 `jobdesk run --why "Operator integration" -- uv run python pipeline/integration.py` 在臨時埠測試網頁資產與完整控制回路。初次使用先執行 `npm ci --ignore-scripts`，serve 也會自動安裝。
-- 軸承由 hw-assets/parts 的 hwparts 產生。兩個範例固定在 af4c92be396f2ad5d3e03265d33b25b45883d571。pipeline/hwparts 只讀取固定版本的 parts 子目錄，不會切換工作樹。ASSETS 可指定其他 hw-assets 路徑。STEP、網格、assets、輸出報告均可重建。
+- 軸承由 hw-assets/parts 的 hwparts 產生。兩個範例固定在 0e226b7101faa0d81db4ba16b628647f3f4e1387。pipeline/hwparts 只讀取固定版本的 parts 子目錄與 catalog.json，支援查詢與參數化生成。下載完整 library 模型請在對應版本的 hw-assets checkout 中執行 hwparts，不會切換工作樹。ASSETS 可指定其他 hw-assets 路徑。STEP、網格、assets、輸出報告均可重建。
 
 ## 第三台機器
 
@@ -32,3 +32,18 @@ jobdesk submit --why "Closed loop preview" -- ./lab run stewart
 5. verify 至少檢查運動範圍、故意出錯的反例、致動器反應與獨立運動學。數值驗證後以瀏覽器操作確認。建模需要機構知識，無法從任意 STEP 推斷完整動力學。韌體仿真與實機控制由其他主機實作。
 
 [PartCAD 調查](research/partcad.md) 記錄現有工具的適用範圍。
+
+## 從現有 STEP 開始，或只做到運動學
+
+有 Shapr3D 或其他來源的 STEP 時，先用 khana 內建的 build123d 匯入。以下三步可各自停止。只有要求模擬或操作頁時才需要上面的完整流程。
+
+```sh
+jobdesk run --why "Inventory" -- sh -c './lab inspect "$1" 2 > "$2"' sh /path/to/input.step /tmp/inventory.json
+jobdesk run --why "Static assembly" -- ./lab cad /path/to/device
+jobdesk run --why "Check mechanism" -- ./lab kinematics /path/to/device
+```
+
+- `inspect` 不需要裝置目錄。深度預設 1，0 只看整體。JSON 記錄來源 SHA-256、每次出現的索引路徑、原標籤、含子件的實體數與世界座標包圍盒（mm）。中心為包圍盒中心。不要把父子件數相加。索引只對應本次匯入，換檔後重查。多實體葉節點會再展開。核對已內嵌的現成品，避免重複加入。把含私人路徑或未授權的資料留在本機。
+- `cad` 只執行裝置 Makefile 的同名目標，產出分組 STEP，檢查尺寸、干涉及拆裝路徑。既有專案可只用這一步。
+- `kinematics` 先執行 cad，成功後執行裝置的同名目標。由裝置提供關節、限位與解算，驗證非零姿態、極限、閉鏈殘差、間隙及不可達反例，失敗時回傳非零。STEP 本身不保存這套解算。這兩個目標應可獨立於 hwc、動力學與韌體運行。需要哪個階段才實作對應目標。
+- 回歸測試用 `jobdesk run --why "Static workflow" -- uv run --no-project python pipeline/test_static.py`。

@@ -3,20 +3,29 @@
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 usage() {
-    echo "Usage: ./lab build|serve|run arm|stewart|PROJECT_PATH [--port PORT]" >&2
+    echo "Usage: ./lab inspect FILE.step [DEPTH] | cad|kinematics PROJECT_PATH" >&2
+    echo "       ./lab build|serve|run arm|stewart|PROJECT_PATH [--port PORT]" >&2
     exit 2
 }
 [ "$#" -ge 2 ] || usage
 action=$1
 choice=$2
 shift 2
+if [ "$action" = inspect ]; then
+    [ "$#" -le 1 ] && [ -f "$choice" ] || usage
+    case "${1-1}" in ''|*[!0-9]*) usage ;; esac
+    LAB_STEP=$(cd "$(dirname -- "$choice")" && pwd)/$(basename -- "$choice")
+    LAB_DEPTH=${1-1}
+    export LAB_STEP LAB_DEPTH
+    exec khana run "$root/pipeline/inventory.py"
+fi
 case "$choice" in
     arm|stewart) project="$root/$choice" ;;
     *) project=$choice ;;
 esac
 [ -d "$project" ] || { echo "Project not found: $project" >&2; exit 2; }
 project=$(CDPATH= cd -- "$project" && pwd)
-[ -f "$project/Makefile" ] || { echo "Project needs a Makefile with cad, model and verify targets: $project" >&2; exit 2; }
+[ -f "$project/Makefile" ] || { echo "Project needs a Makefile: $project" >&2; exit 2; }
 case "$choice" in
     arm) port=8765 ;;
     stewart) port=18766 ;;
@@ -41,6 +50,12 @@ serve() {
     exec uv run --project "$root" python "$root/pipeline/serve.py" "$project" --port "$port"
 }
 case "$action" in
+    cad|kinematics)
+        [ "$#" -eq 0 ] || usage
+        make -C "$project" ROOT="$root" cad
+        if [ "$action" = kinematics ]; then
+            make -C "$project" ROOT="$root" kinematics
+        fi ;;
     build) [ "$#" -eq 0 ] || usage; build ;;
     serve) serve ;;
     run) build; serve ;;
