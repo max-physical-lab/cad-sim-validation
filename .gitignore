@@ -11,3 +11,5 @@ stewart/physics.xml
 stewart/view.xml
 stewart/actuators.json
 stewart/hwc.json
+
+.lab-build.json

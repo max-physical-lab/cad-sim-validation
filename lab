@@ -3,14 +3,19 @@
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 usage() {
-    echo "Usage: ./lab inspect FILE.step [DEPTH] | cad|kinematics PROJECT_PATH" >&2
+    echo "Usage: ./lab inspect FILE.step [DEPTH] | cad|kinematics|deliver PROJECT_PATH" >&2
     echo "       ./lab build|serve|run arm|stewart|PROJECT_PATH [--port PORT]" >&2
+    echo "       ./lab build arm|stewart --incremental | summary RELEASE_DIR" >&2
     exit 2
 }
 [ "$#" -ge 2 ] || usage
 action=$1
 choice=$2
 shift 2
+if [ "$action" = summary ]; then
+    [ "$#" -eq 0 ] || usage
+    exec uv run --no-project --python 3.13 python "$root/pipeline/manifest.py" "$choice"
+fi
 if [ "$action" = inspect ]; then
     [ "$#" -le 1 ] && [ -f "$choice" ] || usage
     case "${1-1}" in ''|*[!0-9]*) usage ;; esac
@@ -26,6 +31,15 @@ esac
 [ -d "$project" ] || { echo "Project not found: $project" >&2; exit 2; }
 project=$(CDPATH= cd -- "$project" && pwd)
 [ -f "$project/Makefile" ] || { echo "Project needs a Makefile: $project" >&2; exit 2; }
+if [ "$action" = deliver ]; then
+    [ "$#" -eq 0 ] || usage
+    exec make -C "$project" ROOT="$root" deliver
+fi
+if [ "$action" = build ] && [ "${1-}" = --incremental ]; then
+    [ "$#" -eq 1 ] || usage
+    case "$choice" in arm|stewart) ;; *) usage ;; esac
+    exec uv run --locked --project "$root" python "$root/pipeline/incremental.py" "$choice"
+fi
 case "$choice" in
     arm) port=8765 ;;
     stewart) port=18766 ;;

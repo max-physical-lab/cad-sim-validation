@@ -47,3 +47,29 @@ jobdesk run --why "Check mechanism" -- ./lab kinematics /path/to/device
 - `cad` 只執行裝置 Makefile 的同名目標，產出分組 STEP，檢查尺寸、干涉及拆裝路徑。既有專案可只用這一步。
 - `kinematics` 先執行 cad，成功後執行裝置的同名目標。由裝置提供關節、限位與解算，驗證非零姿態、極限、閉鏈殘差、間隙及不可達反例，失敗時回傳非零。STEP 本身不保存這套解算。這兩個目標應可獨立於 hwc、動力學與韌體運行。需要哪個階段才實作對應目標。
 - 回歸測試用 `jobdesk run --why "Static workflow" -- uv run --no-project python pipeline/test_static.py`。
+## 只重做有變動的工作
+
+`./lab build arm`、`./lab build stewart` 保留原本的完整重建。需要重複建置這兩個範例時，加 `--incremental`。第一次仍完整重建，成功才在裝置目錄儲存 `.lab-build.json`。建置同一台裝置時請勿另開完整建置或修改輸入。
+
+```sh
+jobdesk run --why "Arm checked build" -- ./lab build arm --incremental
+jobdesk run --why "Stewart checked build" -- ./lab build stewart --incremental
+jobdesk run --why "Stewart file check" -- ./lab summary stewart
+```
+
+- 比較本機實際輸入內容，包含未提交的修改、裝置 Makefile、管線程式、uv.lock、hwparts 固定版本、uv 與 khana 工具環境。每次沿用前逐檔重算 CAD、模型、軸承與 hwc 資產的 SHA-256。缺檔、內容不符或紀錄損壞時自動完整重建。
+- 相同版本省略幾何、模擬模型與畫面資產的生成。每次都執行 hwc check 與裝置 make verify，保留手臂工作空間和 Stewart 閉鏈、控制、顯示映射的獨立驗證。驗證失敗或中途變更會移除本次通過紀錄。變更工具安裝方式或直接修改外部安裝的依賴後，請完整重建。
+- 只在固定資產與相依關係的兩個內建範例啟用。實作沿用 [Bazel 的輸入、輸出及環境相依原則](https://bazel.build/remote/caching)，只核對原地的檔案。沒有遠端快取或新服務。
+
+### 既有裝置的交付與摘要
+
+```sh
+jobdesk run --why "Project delivery" -- ./lab deliver /path/to/device
+jobdesk run --why "Release file check" -- ./lab summary /path/to/release
+```
+
+`deliver` 只會在受信任的裝置目錄執行 `make deliver`，由裝置自行處理版本、相依、過期判斷及驗收。未提供此目標的裝置繼續使用 cad 或 kinematics。
+
+`summary` 唯讀檢查本機 `manifest.json`，內建範例使用 `.lab-build.json`。格式為 `schema: 1`、`stages` 內每個步驟有 `key`（64 位小寫十六進位字元）與非空 `files`（目錄內相對檔名至 SHA-256 的對照）。完成時要有版本字串 `variant` 與摘要物件 `summary`，可在步驟記錄 `reused`。檔案不能重複登記或經過符號連結。成功輸出一行 JSON。這能確認清單中檔案內容相符，輸入是否最新、交付是否完整及工程是否可製作仍由原裝置判定。
+
+回歸測試使用 `jobdesk run --why "Delivery checks" -- uv run --no-project --python 3.13 python pipeline/test_delivery.py`。需要專案標準的 uv tool 版 khana。
