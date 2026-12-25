@@ -80,10 +80,13 @@ class Session:
         self.still = None
         self.fatal = False
         self._sync()
-        self.home = [max(c["min"], min(c["max"], float(self.pd.qpos[a] * scale)))
-                       for c, (a, scale) in zip(self.controls, self.joints, strict=True)]
-
+        self.home = self._here()
         self.target = self.home.copy()
+
+    def _here(self):
+        """The targets that ask each driven joint to stay where it is."""
+        return [max(c["min"], min(c["max"], float(self.pd.qpos[a] * scale)))
+                for c, (a, scale) in zip(self.controls, self.joints, strict=True)]
 
     def _sync(self):
         mj.mj_forward(self.pm, self.pd)
@@ -150,13 +153,18 @@ class Session:
                     raise ValueError("timescale must be between 0.01 and 4")
                 self.k = value
             elif kind == "power":
-                action = msg["action"]
-                self.power = {"enable": "on", "clear": "on", "stop": "stopped", "release": "off"}[action]
+                power = {"enable": "on", "clear": "on", "stop": "stopped", "release": "off"}[msg["action"]]
+                if power == "stopped" and self.power == "off":
+                    return
+                # Stop holds with the actuators on: only Release may let a machine that carries its own weight go.
+                if power != self.power and power != "off":
+                    self.target = self._here()
+                self.power = power
                 bit = int(mj.mjtDisableBit.mjDSBL_ACTUATION)
-                if self.power == "on":
-                    self.pm.opt.disableflags &= ~bit
-                else:
+                if power == "off":
                     self.pm.opt.disableflags |= bit
+                else:
+                    self.pm.opt.disableflags &= ~bit
             elif kind == "mode" and msg.get("mode") == self.mode:
                 pass
             else:

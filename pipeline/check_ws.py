@@ -1,4 +1,4 @@
-"""Check hwc.serve hello, live targets, pause, reset and actuator release."""
+"""Check hwc.serve hello, live targets, pause, reset, a Stop that holds and actuator release."""
 import asyncio
 import sys
 from aiohttp import ClientSession
@@ -48,11 +48,36 @@ async def main(url):
             assert frame["target"] == before["target"]
             assert all(abs(x) < 1e-8 for x in frame["actual"])
             await ws.send_json({"type": "pause", "on": False})
-            await ws.send_json({"type": "power", "action": "release"})
-            while (frame := await kind(ws, "frame")).get("power") != "off":
-                pass
-            assert frame["t"] > 0
-            print("OK", len(controls), "actuators; paused at", paused_time, "reset and released")
+
+            async def power(action, state):
+                await ws.send_json({"type": "power", "action": action})
+                while (frame := await kind(ws, "frame")).get("power") != state:
+                    pass
+                return frame
+
+            async def after(frame, seconds):
+                end = frame["t"] + seconds
+                while (frame := await kind(ws, "frame"))["t"] < end:
+                    pass
+                return frame
+
+            def moved(a, b):
+                return max(abs(x-y) / (c["max"] - c["min"]) for x,y,c in zip(a["actual"], b["actual"], controls, strict=True))
+
+            await ws.send_json({"type": "targets", "q": {c["joint"]: v for c,v in zip(controls,target,strict=True)}})
+            while moved(frame, before) < .05:
+                frame = await kind(ws, "frame")
+            stopped = await after(await power("stop", "stopped"), .3)
+            held = await after(stopped, 1)
+            assert moved(held, stopped) < .005, "Stop let the machine go"
+            assert max(abs(a-b) for a,b in zip(held["target"], target, strict=True)) > .01, "Stop kept the old target"
+            released = await after(await power("release", "off"), .3)
+            await ws.send_json({"type": "power", "action": "stop"})
+            again = await power("enable", "on")
+            assert moved({"actual": again["target"]}, again) < .02, "Enable jumps to the target before the release"
+            await power("release", "off")
+            print("OK", len(controls), "actuators; paused at", paused_time, "reset; Stop held within", round(moved(held, stopped), 5),
+                  "of the range; released it moved", round(moved(released, held), 3))
 
 
 if __name__ == "__main__":
